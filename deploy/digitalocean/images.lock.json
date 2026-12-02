@@ -1,7 +1,7 @@
 {
-  "application_version": "0.2.18-lab.aaa9f8003",
+  "application_version": "0.2.18-lab.d87fef334",
   "source_repository": "https://github.com/zhl-new-wave/sub2api",
-  "source_commit": "aaa9f8003280a00d667798ae75c4b4a7791013c7",
+  "source_commit": "d87fef3342cc0be9f341d6942c12a9578cdb8345",
   "verified_platform": "linux/amd64",
   "upstream": {
     "source_repository": "https://github.com/Wei-Shaw/sub2api",
@@ -9,16 +9,16 @@
     "source_commit": "ac1b8f1271be0d674fa6f074403c1410f30a3a81",
     "base_image": "ghcr.io/wei-shaw/sub2api@sha256:468a0b0e541e4becc05f1cf57826159235ea27a49a09f3dc2da6a43fcc05a22d"
   },
-  "app_image_id": "sha256:67dbcfd71a8b2a9ac50622b178e06c5be8c29f58cc721f3c26b2b3dab451d3fa",
-  "app_platform_manifest": "sha256:fb628adbaf8c0d06d51397c513ca1fbaf6393e0260e98f8dcb5753c3d4e78957",
-  "app_oci_config": "sha256:d09f5bc154684dada21d8d03891d3b9c5ba21d83e8abb37a67e258a88fbc493e",
+  "app_image_id": "sha256:952b70c1715a8605892b08ab9fc18973609744c3eeb477ba13c1e681b334575b",
+  "app_platform_manifest": "sha256:98f5c5038906f2958a5ef43e6f1cb518c340663fede47985d463709796e1462e",
+  "app_oci_config": "sha256:888e748ed2704d5a2a467af8a54c1462a4c08b647fb5d930c02282ed684084df",
   "release_sha256": {
-    "app-image.tar.gz": "a9e05d338593083518dbc7c9bcf2893f5e0617ce26478a8d1d75a651b289fe28",
-    "build-context.tar.gz": "dc0175e166f704caf1b49b8abeacee1de66fce5080dd1d00aa9eef525d5c5e56",
-    "sub2api": "9640dfdf383dc75904c97b59bf792884f561edbcebf245d8ae7a9775e5568331"
+    "app-image.tar.gz": "f7774288cac9511a6e33d073a97eb68edfd333f3144ab3330194c873445e4530",
+    "build-context.tar.gz": "d3ec95f61de48a38b8bf05d0e88339a6b45f8128348be431368d9ef469d661a3",
+    "sub2api": "89747efc18982d5fec16b505e7e502e17ce487db3d942c935921d5385741b25c"
   },
   "images": {
-    "APP_IMAGE": "zhl-lab/sub2api:git-aaa9f8003280a00d667798ae75c4b4a7791013c7",
+    "APP_IMAGE": "zhl-lab/sub2api:git-d87fef3342cc0be9f341d6942c12a9578cdb8345",
     "POSTGRES_IMAGE": "postgres@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5",
     "REDIS_IMAGE": "redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537",
     "CADDY_IMAGE": "caddy@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5"

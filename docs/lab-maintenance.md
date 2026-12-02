@@ -20,7 +20,7 @@ git fetch upstream --tags
 
 GitHub 页面显示官方父仓库；Git remote `upstream` 是每个 clone 的本地配置，需要分别添加。Fork 的关系及权限见 [GitHub 官方说明](https://docs.github.com/en/pull-requests/reference/forks)。
 
-生产应用源码为实验室提交 `aaa9f8003`，基于官方 `v0.2.18`，包含管理员通知邮件。上游提交、实验室提交和运行镜像 ID 见[部署锁文件](../deploy/digitalocean/images.lock.json)。
+生产应用基于官方 `v0.2.18`，包含管理员单人通知与群发。上游提交、实验室提交和运行镜像 ID 见[部署锁文件](../deploy/digitalocean/images.lock.json)。
 
 ## 同步官方更新
 

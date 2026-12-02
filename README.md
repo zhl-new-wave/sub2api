@@ -35,7 +35,7 @@
 
 ## 版本与上游
 
-生产应用基于官方 **v0.2.18**，实验室提交 `aaa9f8003` 加入了管理员通知邮件。源码、运行镜像及恢复归档的校验值见 [images.lock.json](deploy/digitalocean/images.lock.json)。
+生产应用基于官方 **v0.2.18**，管理员可以给单个成员或勾选的一组成员发送通知邮件。源码、运行镜像及恢复归档的校验值见 [images.lock.json](deploy/digitalocean/images.lock.json)。
 
 - `origin`：[实验室公开 fork](https://github.com/zhl-new-wave/sub2api)，默认分支 `lab`；`main` 保留官方分支。
 - `upstream`：`https://github.com/Wei-Shaw/sub2api.git`，保留官方提交历史，通过分支和 PR 同步更新。
