@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/authidentity"
@@ -76,6 +79,35 @@ func (s *adminServiceImpl) loadUserGroupRatesOneByOne(ctx context.Context, users
 		}
 		users[i].GroupRates = rates
 	}
+}
+
+func (s *adminServiceImpl) SendUserEmail(ctx context.Context, userID int64, subject, body string) error {
+	if strings.TrimSpace(subject) == "" || utf8.RuneCountInString(subject) > notificationEmailMaxSubjectLength ||
+		strings.ContainsFunc(subject, unicode.IsControl) || strings.ContainsAny(subject, "\u2028\u2029") {
+		return infraerrors.BadRequest("INVALID_EMAIL_SUBJECT", "subject must be a single line of 1 to 200 characters")
+	}
+	if strings.TrimSpace(body) == "" || utf8.RuneCountInString(body) > 10000 {
+		return infraerrors.BadRequest("INVALID_EMAIL_BODY", "body must contain 1 to 10000 characters")
+	}
+
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	recipient, err := parseSMTPAddress(user.Email, "recipient")
+	if err != nil || recipient.Address != strings.TrimSpace(user.Email) || !hasBindableEmailIdentitySubject(recipient.Address) {
+		return infraerrors.BadRequest("USER_EMAIL_UNAVAILABLE", "user has no deliverable primary email address")
+	}
+
+	config, err := s.emailService.GetSMTPConfig(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.emailService.sendEmailWithConfig(config, recipient.Address, strings.TrimSpace(subject), body, "text/plain"); err != nil {
+		// SMTP errors can contain addresses, server names or the server's own diagnostic text.
+		return infraerrors.New(http.StatusBadGateway, "EMAIL_SEND_FAILED", "SMTP did not confirm acceptance of the message")
+	}
+	return nil
 }
 
 func (s *adminServiceImpl) GetUser(ctx context.Context, id int64) (*User, error) {

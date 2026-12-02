@@ -19,7 +19,7 @@ type smtpMessage struct {
 	data         []byte
 }
 
-func buildSMTPMessage(config *SMTPConfig, to, subject, body string) (smtpMessage, error) {
+func buildSMTPMessage(config *SMTPConfig, to, subject, body, mediaType string) (smtpMessage, error) {
 	if config == nil {
 		return smtpMessage{}, errors.New("missing SMTP configuration")
 	}
@@ -50,6 +50,10 @@ func buildSMTPMessage(config *SMTPConfig, to, subject, body string) (smtpMessage
 		Address: recipientAddress.Address,
 	}).String()
 	subjectHeader := mime.QEncoding.Encode("UTF-8", sanitizeEmailHeader(subject))
+	// Fold between MIME encoded words when a multilingual subject exceeds the SMTP line limit.
+	if mediaType == "text/plain" && len("Subject: ")+len(subjectHeader) > 998 {
+		subjectHeader = strings.ReplaceAll(subjectHeader, "?= =?", "?=\r\n =?")
+	}
 
 	var message bytes.Buffer
 	fmt.Fprintf(&message, "From: %s\r\n", fromHeader)
@@ -57,9 +61,9 @@ func buildSMTPMessage(config *SMTPConfig, to, subject, body string) (smtpMessage
 	fmt.Fprintf(&message, "Date: %s\r\n", time.Now().UTC().Format(time.RFC1123Z))
 	fmt.Fprintf(&message, "Message-ID: %s\r\n", messageID)
 	fmt.Fprintf(&message, "Subject: %s\r\n", subjectHeader)
-	fmt.Fprint(&message, "MIME-Version: 1.0\r\n"+
-		"Content-Type: text/html; charset=UTF-8\r\n"+
-		"Content-Transfer-Encoding: quoted-printable\r\n\r\n")
+	fmt.Fprintf(&message, "MIME-Version: 1.0\r\n"+
+		"Content-Type: %s; charset=UTF-8\r\n"+
+		"Content-Transfer-Encoding: quoted-printable\r\n\r\n", mediaType)
 
 	bodyWriter := quotedprintable.NewWriter(&message)
 	if _, err := bodyWriter.Write([]byte(body)); err != nil {

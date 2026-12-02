@@ -93,6 +93,28 @@ func TestExecuteAdminIdempotentJSONFailOpenOnStoreUnavailable(t *testing.T) {
 	require.Equal(t, 1, executed, "fail-open strategy should allow semantic idempotent path to continue")
 }
 
+func TestExecuteAdminIdempotentJSONPreservesSMTPUnavailable(t *testing.T) {
+	previous := service.DefaultIdempotencyCoordinator()
+	service.SetDefaultIdempotencyCoordinator(service.NewIdempotencyCoordinator(newMemoryIdempotencyRepoStub(), service.DefaultIdempotencyConfig()))
+	t.Cleanup(func() { service.SetDefaultIdempotencyCoordinator(previous) })
+
+	executions := 0
+	router := gin.New()
+	router.POST("/test", func(c *gin.Context) {
+		executeAdminIdempotentJSONFailOpenOnStoreUnavailable(c, "admin.test.email", "draft", time.Minute, func(context.Context) (any, error) {
+			executions++
+			return nil, service.ErrEmailNotConfigured
+		})
+	})
+	req := httptest.NewRequest(http.MethodPost, "/test", nil)
+	req.Header.Set("Idempotency-Key", "email-not-configured")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.Contains(t, w.Body.String(), "EMAIL_NOT_CONFIGURED")
+	require.Equal(t, 1, executions)
+}
+
 type memoryIdempotencyRepoStub struct {
 	mu     sync.Mutex
 	nextID int64

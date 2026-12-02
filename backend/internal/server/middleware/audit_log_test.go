@@ -146,6 +146,10 @@ func TestPromptAuditMutationAuditRoutesHaveStableActionsAndOmitBodies(t *testing
 	}
 }
 
+func TestAdminUserEmailOmitsPrivateMessageFromAudit(t *testing.T) {
+	require.Contains(t, auditBodyOmittedRoutes, "POST /api/v1/admin/users/:id/send-email")
+}
+
 func TestPasskeyLoginAuditUsesCanonicalLoginActionAndOmitsCredentialBody(t *testing.T) {
 	route := "POST /api/v1/auth/passkey/login/finish"
 	require.Equal(t, service.AuditActionLogin, auditActionOverrides[route])

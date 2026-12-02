@@ -10,6 +10,9 @@ import (
 )
 
 type stubAdminService struct {
+	sentEmailUserID                     int64
+	sentEmailSubject                    string
+	sentEmailBody                       string
 	users                               []service.User
 	apiKeys                             []service.APIKey
 	groups                              []service.Group
@@ -175,6 +178,11 @@ func (s *stubAdminService) GetUser(ctx context.Context, id int64) (*service.User
 	}
 	user := service.User{ID: id, Email: "user@example.com", Status: service.StatusActive}
 	return &user, nil
+}
+
+func (s *stubAdminService) SendUserEmail(_ context.Context, userID int64, subject, body string) error {
+	s.sentEmailUserID, s.sentEmailSubject, s.sentEmailBody = userID, subject, body
+	return nil
 }
 
 func (s *stubAdminService) GetUserIncludeDeleted(ctx context.Context, id int64) (*service.User, error) {

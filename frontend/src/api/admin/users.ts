@@ -154,6 +154,13 @@ export async function update(id: number, updates: UpdateUserRequest): Promise<Ad
   return data
 }
 
+export async function sendEmail(id: number, subject: string, body: string, idempotencyKey: string): Promise<void> {
+  await apiClient.post(`/admin/users/${id}/send-email`, { subject, body }, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+    timeout: 60000
+  })
+}
+
 /**
  * Delete user
  * @param id - User ID
@@ -409,6 +416,7 @@ export const usersAPI = {
   getById,
   create,
   update,
+  sendEmail,
   delete: deleteUser,
   updateBalance,
   updateConcurrency,

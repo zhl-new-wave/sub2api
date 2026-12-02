@@ -524,6 +524,18 @@ export default {
         failed: '批量更新用户限制失败'
       },
       editUser: '编辑用户',
+      notificationEmail: {
+        action: '发送通知邮件',
+        recipient: '收件人（以发送时的用户主邮箱为准）',
+        subject: '主题',
+        body: '正文',
+        accepted: '邮件服务器已接受给该用户的通知。',
+        invalidSubject: '请输入不超过 200 个字符的单行主题，去掉换行符等控制字符。',
+        invalidBody: '请填写正文，最多 10,000 个字符。',
+        smtpMissing: '请先在邮件设置中配置 SMTP 服务。',
+        noAddress: '此用户没有可投递的邮箱地址。',
+        unconfirmed: '暂时无法确认发送结果，请核实收件情况后再决定是否重发。'
+      },
       deleteUser: '删除用户',
       deleteConfirmMessage: "确定要删除用户 '{email}' 吗？此操作无法撤销。",
       searchPlaceholder: '邮箱/用户名/备注/API Key 模糊搜索...',

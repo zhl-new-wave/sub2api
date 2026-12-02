@@ -8,6 +8,7 @@ const {
   listUsers,
   toggleStatus,
   deleteUser,
+  sendEmail,
   showError,
   showSuccess,
   getAllGroups,
@@ -18,6 +19,7 @@ const {
   listUsers: vi.fn(),
   toggleStatus: vi.fn(),
   deleteUser: vi.fn(),
+  sendEmail: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
   getAllGroups: vi.fn(),
@@ -30,6 +32,7 @@ vi.mock('@/api/admin', () => ({
   adminAPI: {
     users: {
       list: listUsers,
+      sendEmail,
       toggleStatus,
       delete: deleteUser
     },
@@ -177,6 +180,14 @@ const getToggleStatusButton = (wrapper: ReturnType<typeof mountBulkDeleteView>, 
   return button
 }
 
+async function openUserEmail(wrapper: ReturnType<typeof mountBulkDeleteView>, id: number) {
+  await wrapper.get(`[data-test="actions-${id}"] .action-menu-trigger`).trigger('click')
+  const action = wrapper.get('.action-menu-content').findAll('button')
+    .find(button => button.text() === 'admin.users.notificationEmail.action')
+  if (!action) throw new Error('Send notification email action not found')
+  await action.trigger('click')
+}
+
 describe('admin UsersView', () => {
   beforeEach(() => {
     vi.useRealTimers()
@@ -185,6 +196,7 @@ describe('admin UsersView', () => {
     listUsers.mockReset()
     toggleStatus.mockReset()
     deleteUser.mockReset()
+    sendEmail.mockReset()
     showError.mockReset()
     showSuccess.mockReset()
     getAllGroups.mockReset()
@@ -207,6 +219,65 @@ describe('admin UsersView', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('sends a draft only to the chosen user and prevents duplicate submits while pending', async () => {
+    listUsers.mockResolvedValue({
+      items: [createAdminUser(), createAdminUser({ id: 43, email: 'other@example.com' })],
+      total: 2, page: 1, page_size: 20, pages: 1
+    })
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    await openUserEmail(wrapper, 42)
+    await wrapper.get('#user-email-body').setValue('Private to first user')
+    await wrapper.get('[role="dialog"] .btn-secondary').trigger('click')
+    await openUserEmail(wrapper, 43)
+    expect(wrapper.get('[role="dialog"]').text()).toContain('other@example.com')
+    expect(wrapper.get<HTMLTextAreaElement>('#user-email-body').element.value).toBe('')
+    await wrapper.get('#user-email-subject').setValue('Lab update')
+    await wrapper.get('#user-email-body').setValue(' \n ')
+    await wrapper.get('#user-email-form').trigger('submit')
+    expect(sendEmail).not.toHaveBeenCalled()
+
+    const body = 'First line\n  Second line'
+    await wrapper.get('#user-email-body').setValue(body)
+    let finish!: () => void
+    sendEmail.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    await wrapper.get('#user-email-form').trigger('submit')
+    await wrapper.get('#user-email-form').trigger('submit')
+    await wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.get('[role="dialog"] .btn-secondary').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="actions-42"] .action-menu-trigger').attributes('disabled')).toBeDefined()
+    expect(sendEmail.mock.calls).toEqual([[43, 'Lab update', body, expect.any(String)]])
+    expect(showSuccess).not.toHaveBeenCalled()
+    finish()
+    await flushPromises()
+    expect(showSuccess).toHaveBeenCalledWith('admin.users.notificationEmail.accepted')
+    expect(wrapper.find('#user-email-form').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps an unconfirmed draft and reuses the submission key until the text changes', async () => {
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    await openUserEmail(wrapper, 42)
+    await wrapper.get('#user-email-subject').setValue('Notice')
+    await wrapper.get('#user-email-body').setValue('Message')
+    sendEmail.mockRejectedValue({ status: 0 })
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(showError).toHaveBeenCalledWith('admin.users.notificationEmail.unconfirmed')
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    expect(wrapper.get<HTMLTextAreaElement>('#user-email-body').element.value).toBe('Message')
+
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls[1]).toEqual(sendEmail.mock.calls[0])
+    await wrapper.get('#user-email-body').setValue('Revised message')
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls[2][3]).not.toBe(sendEmail.mock.calls[0][3])
+    wrapper.unmount()
   })
 
   it('cancels bulk deletion without deleting or clearing selected users', async () => {

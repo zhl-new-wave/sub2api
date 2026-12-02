@@ -20,6 +20,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
+	"github.com/Wei-Shaw/sub2api/internal/server/routes"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -1429,6 +1430,32 @@ func TestAPIContracts(t *testing.T) {
 	}
 }
 
+func TestAdminUserEmailRequiresAdmin(t *testing.T) {
+	member := &service.User{ID: 7, Role: service.RoleUser, Status: service.StatusActive, Email: "member@example.org"}
+	users := service.NewUserService(&stubUserRepo{users: map[int64]*service.User{member.ID: member}}, nil, nil, nil)
+	cfg := &config.Config{JWT: config.JWTConfig{Secret: "local-test-signing-key", ExpireHour: 1}}
+	auth := service.NewAuthService(nil, nil, nil, nil, cfg, nil, nil, nil, nil, nil, nil, nil, nil)
+	token, err := auth.GenerateToken(context.Background(), member)
+	require.NoError(t, err)
+	router := gin.New()
+	routes.RegisterAdminRoutes(router.Group("/api/v1"), &handler.Handlers{Admin: &handler.AdminHandlers{}},
+		middleware.NewAdminAuthMiddleware(auth, users, nil, nil), func(c *gin.Context) { c.Next() }, func(c *gin.Context) { c.Next() }, nil, nil)
+
+	for _, tc := range []struct {
+		auth string
+		want int
+	}{
+		{"", http.StatusUnauthorized},
+		{"Bearer " + token, http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/7/send-email", nil)
+		req.Header.Set("Authorization", tc.auth)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		require.Equal(t, tc.want, w.Code)
+	}
+}
+
 type contractDeps struct {
 	now         time.Time
 	router      http.Handler
@@ -1494,7 +1521,7 @@ func newContractDeps(t *testing.T) *contractDeps {
 	settingRepo := newStubSettingRepo()
 	settingService := service.NewSettingService(settingRepo, cfg)
 
-	adminService := service.NewAdminService(nil, userRepo, groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	adminService := service.NewAdminService(nil, userRepo, service.NewEmailService(settingRepo, nil), groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	authHandler := handler.NewAuthHandler(cfg, nil, userService, settingService, nil, redeemService, nil, nil)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService)
 	usageHandler := handler.NewUsageHandler(usageService, apiKeyService, nil, nil)

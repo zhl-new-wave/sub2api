@@ -524,6 +524,18 @@ export default {
         failed: 'Failed to update user limits'
       },
       editUser: 'Edit User',
+      notificationEmail: {
+        action: 'Send notification email',
+        recipient: 'Recipient (current primary email at send time)',
+        subject: 'Subject',
+        body: 'Message',
+        accepted: 'The mail server accepted the notification for this user.',
+        invalidSubject: 'Enter a single-line subject of up to 200 characters with no control characters.',
+        invalidBody: 'Enter a message of up to 10,000 characters.',
+        smtpMissing: 'Configure SMTP in Email Settings before sending notifications.',
+        noAddress: 'This user has no deliverable email address.',
+        unconfirmed: 'Delivery status is unknown. Check whether the email arrived before sending it again.'
+      },
       deleteUser: 'Delete User',
       deleteConfirmMessage: "Are you sure you want to delete user '{email}'? This action cannot be undone.",
       searchPlaceholder: 'Search by email, username, notes, or API key...',

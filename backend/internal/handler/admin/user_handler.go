@@ -230,6 +230,29 @@ func (h *UserHandler) GetByID(c *gin.Context) {
 	response.Success(c, dto.UserFromServiceAdmin(user))
 }
 
+// SendEmail sends a plain-text notice to the selected user's primary email.
+// POST /api/v1/admin/users/:id/send-email
+func (h *UserHandler) SendEmail(c *gin.Context) {
+	userID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || userID <= 0 {
+		response.BadRequest(c, "Invalid user ID")
+		return
+	}
+	var req struct {
+		Subject string `json:"subject" binding:"required"`
+		Body    string `json:"body" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "A subject and body are required")
+		return
+	}
+
+	payload := gin.H{"user_id": userID, "message": req}
+	executeAdminIdempotentJSONWithTimeout(c, "admin.users.send_email", payload, service.DefaultWriteIdempotencyTTL(), time.Minute, func(ctx context.Context) (any, error) {
+		return nil, h.adminService.SendUserEmail(ctx, userID, req.Subject, req.Body)
+	})
+}
+
 // BindAuthIdentity manually binds a canonical auth identity to a user.
 // POST /api/v1/admin/users/:id/auth-identities
 func (h *UserHandler) BindAuthIdentity(c *gin.Context) {
