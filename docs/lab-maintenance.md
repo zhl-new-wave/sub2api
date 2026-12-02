@@ -20,7 +20,7 @@ git fetch upstream --tags
 
 GitHub 页面显示官方父仓库；Git remote `upstream` 是每个 clone 的本地配置，需要分别添加。Fork 的关系及权限见 [GitHub 官方说明](https://docs.github.com/en/pull-requests/reference/forks)。
 
-当前生产源代码为官方 `v0.2.18` 的 `ac1b8f1271be0d674fa6f074403c1410f30a3a81`。完整锁定信息见 `deploy/digitalocean/images.lock.json`。实验室提交叠加在此基线上，核心应用源码保持原样。
+生产应用源码为实验室提交 `aaa9f8003`，基于官方 `v0.2.18`，包含管理员通知邮件。上游提交、实验室提交和运行镜像 ID 见[部署锁文件](../deploy/digitalocean/images.lock.json)。
 
 ## 同步官方更新
 
@@ -43,7 +43,7 @@ git merge --no-ff vX.Y.Z
 
 ## 源码与运行镜像必须对应
 
-代码合并不会自动修改服务器 `.env`。生产当前仍运行官方固定 digest 的镜像；只修改本地源码并不会让改动出现在这个镜像里。
+当前应用镜像以锁定的官方运行时为基础，包含按实验室提交构建的服务端程序和内嵌前端。上线后应核对运行容器的镜像 ID 与锁文件的 `app_image_id`，并从管理员页面验收变更。[新主机导入步骤](../deploy/digitalocean/README.md#恢复实验室应用镜像)
 
 - 纯文档或客户端工具变动：无需重建生产应用。
 - 更新至新官方版本：验证镜像的 `org.opencontainers.image.revision` 与目标 tag 对应后，再更新锁文件及服务器 `.env`。

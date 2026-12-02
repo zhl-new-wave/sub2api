@@ -7,7 +7,7 @@
 - 网页：<https://api.zhllabhub.com/login>
 - API：`https://api.zhllabhub.com/v1`
 - 主域名自动跳转到上述入口；HTTP 自动跳转 HTTPS。
-- Sub2API v0.2.18、PostgreSQL 18、Redis 8、Caddy 2.11.7，核对后的 digest 在 `images.lock.json`。
+- 实验室应用基于 Sub2API v0.2.18，使用 PostgreSQL 18、Redis 8 和 Caddy 2.11.7。应用镜像 ID 和其余服务的镜像 digest 见 [images.lock.json](images.lock.json)。
 - 当前应用直接连接上游。客户端网络、SSH 维护路径和异地备份接收端分别配置。
 
 部分大陆网络曾出现入口连接超时；证书有效和海外可达不等于所有网络直连可用。先区分 TCP 连接、TLS 和应用响应，避免在网络故障时反复重置账号授权。
@@ -57,6 +57,7 @@ ssh -N -T -L 127.0.0.1:28080:127.0.0.1:18080 zhl-lab-do
   data/redis/               # Redis AOF 与运行缓存
   data/caddy/               # HTTPS 证书和 ACME 状态
   data/caddy-config/         # Caddy 状态
+  releases/<源码提交>/      # 应用镜像归档与构建包，独立于每日逻辑备份
   backups/                  # 加密备份与 last-success.json
   backup-recipient.txt      # age 公钥接收者，可供服务器加密
 ```
@@ -123,13 +124,46 @@ python3 backup-pull.py   --host root@api.zhllabhub.com   --identity /private/sub
 
 需要代理时可显式传 `--proxy-command`，默认使用直接连接。脚本验证包结构、备份时间、文件大小和 SHA256，最多保留 35 个恢复点。使用接收端自己的 scheduler 定时运行，并验证收取结果。此脚本保留在仓库中供今后需要时使用，当前没有对应的生产接收任务。
 
+## 恢复实验室应用镜像
+
+服务器本地的 `zhl-lab/sub2api:git-<源码提交>` 标签由发布时创建。在新的 linux/amd64 主机上，按恢复点的源码提交，从原服务器、平台快照或维护者的离线副本取得所需归档。传输时单独选取归档，目录中的回滚配置可能含凭据。若恢复点的 `APP_IMAGE` 指向官方镜像，直接使用该恢复点锁定的官方 digest。
+
+将完整镜像包放入 `/opt/sub2api/releases/<源码提交>/app-image.tar.gz`，在新主机执行以下命令。先按 SHA256 验证归档，然后核对导入后的平台和镜像标识。Docker 引擎可能报告 OCI 索引、平台 manifest 或镜像配置的摘要。
+
+```bash
+cd /opt/sub2api
+python3 - <<'PYTHON'
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+lock = json.loads(Path("images.lock.json").read_text())
+archive = Path("releases") / lock["source_commit"] / "app-image.tar.gz"
+digest = hashlib.sha256()
+with archive.open("rb") as source:
+    for block in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(block)
+if digest.hexdigest() != lock["release_sha256"][archive.name]:
+    raise SystemExit("Image archive checksum mismatch")
+subprocess.run(["docker", "load", "--input", str(archive)], check=True)
+image = json.loads(subprocess.check_output(["docker", "image", "inspect", lock["images"]["APP_IMAGE"]]))[0]
+if image["Os"] + "/" + image["Architecture"] != lock["verified_platform"]:
+    raise SystemExit("Unexpected image platform")
+if image["Id"] not in {lock["app_image_id"], lock["app_platform_manifest"], lock["app_oci_config"]}:
+    raise SystemExit("Unexpected image ID")
+PYTHON
+```
+
+如果只剩维护者保管的 `build-context.tar.gz`，用锁文件中同名 SHA256 校验，解包至空目录，按包内 Dockerfile 构建 linux/amd64 镜像。该文件引用已固定的上游基础镜像，并复制包含前端的 `sub2api` 二进制。使用前核对二进制 SHA256、上游基础镜像和源码 revision。重建产生新的镜像 ID 时，保存并验证新归档，再更新部署锁文件。
+
 ## 恢复到新主机
 
 先在新主机/空数据库恢复，已有实例先停写并备份，不要直接覆盖：
 
 1. 在可信电脑用原 age 私钥解密选定 `.tar.age`，核对 `manifest.json` 的每个文件 SHA256。
 2. 通过 SSH 传送 `configuration-and-app.tar.gz` 和 `database.dump` 到新主机私有目录。
-3. 在 `/opt/sub2api`（0700）恢复配置 archive，保留原 `.env`（0600）、固定密钥和应用目录。数据库和 Redis 目录应为空。不要运行 `initialize.py`。
+3. 在 `/opt/sub2api`（0700）恢复配置 archive，保留原 `.env`（0600）、固定密钥和应用目录。数据库和 Redis 目录应为空。不要运行 `initialize.py`。按上节准备该恢复点使用的应用镜像。
 4. 暂时移开 `.https-enabled`，先只启动数据库和 Redis，再导入 SQL：
 
 ```bash
@@ -149,7 +183,7 @@ docker compose exec -T postgres pg_restore -U sub2api --exit-on-error --no-owner
 这段只适用于全新空目录，不能用来修复现有生产服务：
 
 1. 将本目录的无凭据文件复制到新主机 `/opt/sub2api`，安装 Docker、Python 3 和 age。
-2. 核对 `images.lock.json` 与 CPU 架构后运行 `python3 initialize.py --admin-email YOUR_ADMIN_EMAIL`。
+2. 核对 `images.lock.json` 与 CPU 架构，按「恢复实验室应用镜像」导入对应镜像，再运行 `python3 initialize.py --admin-email YOUR_ADMIN_EMAIL`。
 3. 通过 SSH 私有入口启动并验证；账号持有人本人处理首次承诺和 OAuth 授权。
 4. 配置域名、Caddy 和受控代理，生成离线保管的 age 密钥，仅将公钥写入 `backup-recipient.txt`。
 5. 验证备份恢复和异地接收后运行 `install-maintenance.sh`，再创建成员与 Key。

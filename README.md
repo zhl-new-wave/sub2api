@@ -35,7 +35,7 @@
 
 ## 版本与上游
 
-生产基线为官方 **v0.2.18**，源码提交 `ac1b8f1271be0d674fa6f074403c1410f30a3a81`。经过核对的镜像 digest 记录在 [images.lock.json](deploy/digitalocean/images.lock.json)。实验室改动集中在文档和部署工具；提交代码不会自动更新生产容器。
+生产应用基于官方 **v0.2.18**，实验室提交 `aaa9f8003` 加入了管理员通知邮件。源码、运行镜像及恢复归档的校验值见 [images.lock.json](deploy/digitalocean/images.lock.json)。
 
 - `origin`：[实验室公开 fork](https://github.com/zhl-new-wave/sub2api)，默认分支 `lab`；`main` 保留官方分支。
 - `upstream`：`https://github.com/Wei-Shaw/sub2api.git`，保留官方提交历史，通过分支和 PR 同步更新。
