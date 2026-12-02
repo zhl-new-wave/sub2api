@@ -280,6 +280,140 @@ describe('admin UsersView', () => {
     wrapper.unmount()
   })
 
+  async function openBulkDraft(ids: number[]) {
+    listUsers.mockResolvedValue({
+      items: ids.map(id => createAdminUser({ id, email: `user-${id}@example.org` })),
+      total: ids.length, page: 1, page_size: 20, pages: 1
+    })
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    for (const id of ids) await wrapper.get(`[data-test="select-${id}"]`).trigger('click')
+    await wrapper.get('[data-test="bulk-email-users"]').trigger('click')
+    await wrapper.get('#user-email-subject').setValue('Lab notice')
+    await wrapper.get('#user-email-body').setValue('Hello\n  everyone')
+    return wrapper
+  }
+
+  it('sends separately to a snapshot of the cross-page selection and blocks duplicate submissions', async () => {
+    listUsers.mockImplementation(async (page: number) => ({
+      items: (page === 1 ? [42] : [43, 44]).map(id => createAdminUser({ id })),
+      total: 3, page, page_size: 2, pages: 2
+    }))
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    expect(wrapper.find('[data-test="bulk-email-users"]').exists()).toBe(false)
+    await wrapper.get('[data-test="select-42"]').trigger('click')
+    await wrapper.get('[data-test="next-page"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="select-43"]').trigger('click')
+    await wrapper.get('[data-test="bulk-email-users"]').trigger('click')
+    await wrapper.get('#user-email-subject').setValue('Lab update')
+    await wrapper.get('#user-email-body').setValue('Line 1\n  Line 2')
+
+    let finish!: () => void
+    sendEmail.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    await wrapper.get('#user-email-form').trigger('submit')
+    await wrapper.get('#user-email-form').trigger('submit')
+    await wrapper.get('[data-test="select-44"]').trigger('click')
+    expect(wrapper.get('[role="dialog"] .btn-secondary').attributes('disabled')).toBeDefined()
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    finish()
+    await flushPromises()
+
+    expect(sendEmail.mock.calls).toEqual([
+      [42, 'Lab update', 'Line 1\n  Line 2', expect.any(String)],
+      [43, 'Lab update', 'Line 1\n  Line 2', expect.any(String)]
+    ])
+    expect(sendEmail.mock.calls[0][3]).not.toBe(sendEmail.mock.calls[1][3])
+    expect(wrapper.findAll('li[data-status="accepted"]')).toHaveLength(2)
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('44')
+    wrapper.unmount()
+  })
+
+  it.each(['accepted', 'unknown'])('removes a single %s recipient submitted from the bulk toolbar', async status => {
+    const wrapper = await openBulkDraft([42])
+    if (status === 'unknown') sendEmail.mockRejectedValueOnce({ status: 0 })
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-user-id="42"]').attributes('data-status')).toBe(status)
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('')
+    await wrapper.get('#user-email-form').trigger('submit')
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('stops on missing SMTP and reuses the draft key when explicitly retrying', async () => {
+    const wrapper = await openBulkDraft([42, 43])
+    sendEmail.mockRejectedValueOnce({ status: 503, reason: 'EMAIL_NOT_CONFIGURED' })
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42])
+    expect(wrapper.get('[data-user-id="42"]').attributes('data-status')).toBe('failed')
+    expect(wrapper.get('[data-user-id="43"]').attributes('data-status')).toBe('pending')
+
+    sendEmail.mockRejectedValueOnce({ status: 409, reason: 'IDEMPOTENCY_RETRY_BACKOFF' })
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-user-id="42"]').attributes('data-status')).toBe('failed')
+
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42, 42, 42, 43])
+    expect(sendEmail.mock.calls[1]).toEqual(sendEmail.mock.calls[0])
+    expect(sendEmail.mock.calls[2]).toEqual(sendEmail.mock.calls[0])
+    expect(wrapper.findAll('li[data-status="accepted"]')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('continues after a recipient-specific failure and retries only the rejected recipient', async () => {
+    const wrapper = await openBulkDraft([42, 43, 44])
+    sendEmail.mockResolvedValueOnce(undefined).mockRejectedValueOnce({ status: 400, reason: 'USER_EMAIL_UNAVAILABLE' })
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42, 43, 44])
+    expect(wrapper.get('[data-user-id="43"]').attributes('data-status')).toBe('failed')
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('43')
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42, 43, 44, 43])
+    expect(sendEmail.mock.calls[3]).toEqual(sendEmail.mock.calls[1])
+    wrapper.unmount()
+  })
+
+  it.each([
+    { status: 0 },
+    { status: 408 },
+    { status: 502, reason: 'EMAIL_SEND_FAILED' },
+    { status: 409, reason: 'IDEMPOTENCY_IN_PROGRESS' },
+    { status: 503, reason: 'IDEMPOTENCY_STORE_UNAVAILABLE' }
+  ])('skips accepted and unconfirmed recipients on resuming after $status / $reason', async error => {
+    const wrapper = await openBulkDraft([42, 43, 44])
+    sendEmail.mockResolvedValueOnce(undefined).mockRejectedValueOnce(error)
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42, 43])
+    expect(wrapper.get('[data-user-id="42"]').attributes('data-status')).toBe('accepted')
+    expect(wrapper.get('[data-user-id="43"]').attributes('data-status')).toBe('unknown')
+    expect(wrapper.get('[data-user-id="44"]').attributes('data-status')).toBe('pending')
+    expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('44')
+    await wrapper.get('#user-email-form').trigger('submit')
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42, 43, 44])
+    expect(wrapper.get('[data-user-id="43"]').attributes('data-status')).toBe('unknown')
+    wrapper.unmount()
+  })
+
+  it('stops before starting another recipient if the administrator leaves the page', async () => {
+    const wrapper = await openBulkDraft([42, 43])
+    let finish!: () => void
+    sendEmail.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    await wrapper.get('#user-email-form').trigger('submit')
+    wrapper.unmount()
+    finish()
+    await flushPromises()
+    expect(sendEmail.mock.calls.map(([id]) => id)).toEqual([42])
+  })
+
   it('cancels bulk deletion without deleting or clearing selected users', async () => {
     const wrapper = mountBulkDeleteView()
     await flushPromises()

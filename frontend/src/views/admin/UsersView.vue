@@ -254,6 +254,17 @@
 
             <button
               v-if="selectedCount > 0"
+              class="btn btn-secondary flex-1 md:flex-initial"
+              data-test="bulk-email-users"
+              :disabled="!!emailDraft"
+              @click="openSelectedEmail"
+            >
+              <Icon name="mail" size="md" class="mr-2" />
+              {{ t('admin.users.notificationEmail.bulkAction', { count: selectedCount }) }}
+            </button>
+
+            <button
+              v-if="selectedCount > 0"
               class="btn btn-danger flex-1 md:flex-initial"
               data-test="bulk-delete-users"
               :disabled="bulkDeleting"
@@ -639,7 +650,7 @@
 
               <!-- More Actions Menu Trigger -->
               <button
-                :disabled="!!emailRecipient"
+                :disabled="!!emailDraft"
                 @click="openActionMenu(row, $event)"
                 class="action-menu-trigger flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-dark-700 dark:hover:text-white"
                 :class="{ 'bg-gray-100 text-gray-900 dark:bg-dark-700 dark:text-white': activeMenuId === row.id }"
@@ -694,7 +705,7 @@
               </button>
 
               <button
-                @click="emailRecipient = user; closeActionMenu()"
+                @click="emailDraft = { recipients: [{ id: user.id, email: user.email }], bulk: false }; closeActionMenu()"
                 class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
               >
                 <Icon name="mail" size="sm" class="text-gray-400" :stroke-width="2" />
@@ -779,7 +790,13 @@
     />
     <UserCreateModal :show="showCreateModal" @close="showCreateModal = false" @success="loadUsers" />
     <UserEditModal :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="loadUsers" />
-    <UserEmailModal v-if="emailRecipient" :key="emailRecipient.id" :user="emailRecipient" @close="emailRecipient = null" />
+    <UserEmailModal
+      v-if="emailDraft"
+      :recipients="emailDraft.recipients"
+      :bulk="emailDraft.bulk"
+      @processed="removeSelectedIds([$event])"
+      @close="emailDraft = null"
+    />
     <BulkEditUserModal
       :show="showBulkEditModal"
       :selected-ids="selectedIds"
@@ -1333,8 +1350,20 @@ const {
   getId: (user) => user.id
 })
 
+// Keep the preview addresses for checked rows when the admin changes pages.
+let selectedEmails = new Map<number, string>()
 const handleSelectedKeysUpdate = (keys: Array<string | number>) => {
-  setSelectedIds(keys.filter((key): key is number => typeof key === 'number'))
+  const ids = keys.filter((key): key is number => typeof key === 'number')
+  const pageEmails = new Map(users.value.map(({ id, email }) => [id, email]))
+  selectedEmails = new Map(ids.map(id => [id, pageEmails.get(id) ?? selectedEmails.get(id) ?? '']))
+  setSelectedIds(ids)
+}
+
+const openSelectedEmail = () => {
+  emailDraft.value = {
+    recipients: selectedIds.value.map(id => ({ id, email: selectedEmails.get(id) ?? '' })),
+    bulk: true
+  }
 }
 
 const getUserSelectionLabel = (user: AdminUser) =>
@@ -1352,7 +1381,7 @@ const pagination = reactive({
 
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
-const emailRecipient = ref<AdminUser | null>(null)
+const emailDraft = ref<{ recipients: Pick<AdminUser, 'id' | 'email'>[]; bulk: boolean } | null>(null)
 const showBulkEditModal = ref(false)
 const showDeleteDialog = ref(false)
 const bulkDeleteIds = ref<number[]>([])
